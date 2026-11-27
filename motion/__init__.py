@@ -9,7 +9,7 @@
 
 运动方程：
     (M + A) q̈ + B q̇ = Q_FK + Q_buoy + Q_grav + Q_diff
-    q = [ζ, θ]，M = diag(m, J_y)，Q_diff = A @ a_w
+    q = [ζ, θ]，M = diag(m, J_y)，Q_diff = A @ a_w + B @ v_w
     Q_FK = [F_dyn,z, M_dyn,y]，Q_buoy = [F_buoy,z, M_buoy,y]（均绕形心 G）
 """
 
@@ -26,7 +26,7 @@ from .types import (
 from .config import MotionConfig, load_config, save_config
 from .case import CaseInfo, describe_case, load_case
 from .placement import R_y, build_pose, initial_centroid_position, rotation_to_z
-from .diffraction import wave_generalized_acceleration
+from .diffraction import wave_generalized_acceleration, wave_generalized_velocity
 from .dynamics import fk_forces, mass_matrix, rhs
 from .integrator import rk4_step
 from .simulate import simulate, write_csv

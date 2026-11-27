@@ -2,6 +2,8 @@
 
     (M + A) q̈ = Q_FK + Q_buoy + Q_grav + Q_diff - B q̇
 
+    其中 Q_diff = A a_w + B v_w；B v_w 是入射波速度产生的阻尼激励。
+
 力/力矩均为全局系、绕形心 G；恢复力已包含在 Q_buoy 中，不再另加 C·q。
 """
 
@@ -14,7 +16,7 @@ import numpy as np
 
 from fk.types import FKOptions, FKResult, Pose, Status
 
-from .diffraction import wave_generalized_acceleration
+from .diffraction import wave_generalized_acceleration, wave_generalized_velocity
 from .placement import build_pose
 from .types import MotionCase, MotionError
 
@@ -75,8 +77,9 @@ def rhs(t: float, y: Any, case: MotionCase, lhs_inv: np.ndarray) -> RHS:
     Q_fk, Q_buoy, res = fk_forces(case, pose, t)
 
     a_w = wave_generalized_acceleration(case.flow, t, pose.r)
+    v_w = wave_generalized_velocity(case.flow, t, pose.r)
     Q_grav = np.array([-case.mass * case.g, 0.0], dtype=np.float64)
-    Q_diff = case.hydro.A @ a_w
+    Q_diff = case.hydro.A @ a_w + case.hydro.B @ v_w
 
     total = Q_fk + Q_buoy + Q_grav + Q_diff - case.hydro.B @ qd
     qdd = lhs_inv @ total

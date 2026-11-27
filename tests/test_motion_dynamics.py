@@ -11,7 +11,7 @@ from fk.flow.wave import surface_elevation
 from fk.types import FlowField, Status
 
 from motion.dynamics import build_lhs_inv, fk_forces, mass_matrix, rhs, system_matrix
-from motion.diffraction import wave_generalized_acceleration
+from motion.diffraction import wave_generalized_acceleration, wave_generalized_velocity
 from motion.placement import build_pose
 from motion.types import HydroCoeffs, MotionError
 from tests.motion_helpers import make_case, make_box_config
@@ -44,6 +44,40 @@ class TestWaveAcceleration(unittest.TestCase):
         static = FlowField(rho=1000.0, g=9.81, amplitude=0.0, wavelength=1.0, phase=0.3)
         np.testing.assert_array_equal(
             wave_generalized_acceleration(static, 1.7, self.r_G), np.zeros(2)
+        )
+
+
+class TestWaveVelocity(unittest.TestCase):
+
+    def setUp(self) -> None:
+        self.flow = FlowField(rho=1000.0, g=9.81, amplitude=0.02, wavelength=1.0, phase=0.3)
+        self.t = 1.7
+        self.r_G = np.array([0.12, -0.05, 0.08])
+
+    def test_matches_closed_form(self) -> None:
+        v_w = wave_generalized_velocity(self.flow, self.t, self.r_G)
+        k, omega, amp = self.flow.k, self.flow.omega, self.flow.amplitude
+        phase = omega * self.t + self.flow.phase - k * self.r_G[0]
+        decay = amp * math.exp(k * self.r_G[2])
+        self.assertAlmostEqual(v_w[0], -omega * decay * math.sin(phase), places=12)
+        self.assertAlmostEqual(v_w[1], omega * k * decay * math.cos(phase), places=12)
+
+    def test_pitch_velocity_is_heave_velocity_gradient(self) -> None:
+        h = 1e-6
+        r_plus = self.r_G.copy()
+        r_minus = self.r_G.copy()
+        r_plus[0] += h
+        r_minus[0] -= h
+        v_z_plus = wave_generalized_velocity(self.flow, self.t, r_plus)[0]
+        v_z_minus = wave_generalized_velocity(self.flow, self.t, r_minus)[0]
+        gradient_x = (v_z_plus - v_z_minus) / (2.0 * h)
+        v_theta = wave_generalized_velocity(self.flow, self.t, self.r_G)[1]
+        self.assertAlmostEqual(v_theta, gradient_x, places=8)
+
+    def test_zero_amplitude(self) -> None:
+        static = FlowField(rho=1000.0, g=9.81, amplitude=0.0, wavelength=1.0, phase=0.3)
+        np.testing.assert_array_equal(
+            wave_generalized_velocity(static, 1.7, self.r_G), np.zeros(2)
         )
 
 
@@ -94,7 +128,10 @@ class TestFkForces(unittest.TestCase):
 class TestRhs(unittest.TestCase):
 
     def test_terms(self) -> None:
-        hydro = HydroCoeffs(A=((2.0, 0.0), (0.0, 0.05)), B=((0.4, 0.0), (0.0, 0.002)))
+        hydro = HydroCoeffs(
+            A=((2.0, 0.0), (0.0, 0.05)),
+            B=((0.4, 0.03), (0.03, 0.002)),
+        )
         case = make_case(A=hydro.A, B=hydro.B)
         lhs_inv = build_lhs_inv(case)
         y = np.array([0.004, 0.006, 0.02, -0.01])
@@ -106,8 +143,9 @@ class TestRhs(unittest.TestCase):
 
         pose = build_pose(y[:2], case)
         a_w = wave_generalized_acceleration(case.flow, t, pose.r)
+        v_w = wave_generalized_velocity(case.flow, t, pose.r)
         np.testing.assert_allclose(out.a_w, a_w, atol=0.0)
-        np.testing.assert_allclose(out.Q_diff, case.hydro.A @ a_w, atol=0.0)
+        np.testing.assert_allclose(out.Q_diff, case.hydro.A @ a_w + case.hydro.B @ v_w, atol=0.0)
 
         total = out.Q_fk + out.Q_buoy + out.Q_grav + out.Q_diff - case.hydro.B @ y[2:]
         np.testing.assert_allclose(out.qdd, lhs_inv @ total, atol=0.0)
