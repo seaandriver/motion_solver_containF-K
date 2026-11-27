@@ -1,0 +1,52 @@
+{
+  "obj": {
+    "path": "D:/kechengshejigoutong/yuanzhu",
+    "density": 600.0,
+    "mesh_scale": 1.0,
+    "draft": 0.042,
+    "axis": "z",
+    "flip": false
+  },
+  "fluid": {
+    "rho": 1000.0,
+    "g": 9.81
+  },
+  "wave": {
+    "amplitude": 0.025,
+    "wavelength": 3.0,
+    "phase": 0.0
+  },
+  "coeff": {
+    "A33": 0.97,
+    "A55": 0.000495,
+    "A35": 0.0,
+    "B33": 0.94,
+    "B55": 1.48e-06,
+    "B35": 0.0
+  },
+  "fk": {
+    "rel_tol": 0.0001,
+    "max_level": 8,
+    "gauss_order": 7
+  },
+  "time": {
+    "dt": 0.00138,
+    "t_end": 20.0
+  },
+  "init": {
+    "q": [
+      0.0,
+      0.0
+    ],
+    "qd": [
+      0.0,
+      0.0
+    ]
+  },
+  "out": {
+    "csv": "D:\\kechengshejigoutong\\运动求解器\\results\\yuanzhu_motion.csv"
+  },
+  "progress": {
+    "every_s": 0.5
+  }
+}

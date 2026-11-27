@@ -1,0 +1,5 @@
+[2026-11-27 15:44:38] 启动
+  python = D:\Program Files\Python315\python.exe
+  cwd    = D:\kechengshejigoutong\运动求解器
+  argv   = ['D:\\kechengshejigoutong\\运动求解器\\run_motion.py', '--config', 'D:\\kechengshejigoutong\\运动求解器\\results\\yuanzhu_motion.motion.json', '--error-log', 'D:\\kechengshejigoutong\\运动求解器\\results\\yuanzhu_motion.motion.json.error.log']
+[2026-11-27 15:44:43] 配置：obj=D:/kechengshejigoutong/yuanzhu，csv=D:\kechengshejigoutong\运动求解器\results\yuanzhu_motion.csv，dt=0.00138，t_end=20，14493 步

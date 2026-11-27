@@ -1,0 +1,3 @@
+# 运行运动求解器所需的第三方包（tkinter 随 Python 官方安装包提供，不需要 pip 安装）
+numpy
+matplotlib
