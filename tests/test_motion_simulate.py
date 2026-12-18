@@ -35,7 +35,15 @@ class TestSimulate(unittest.TestCase):
         self.assertEqual(len(rows), 11)                    # t=0 + 10 步
         self.assertAlmostEqual(float(rows[0]["t"]), 0.0, places=15)
         self.assertAlmostEqual(float(rows[-1]["t"]), 0.02, places=12)
-        for name in ("q_zeta", "q_theta", "Fz_total", "My_total", "wetted_volume"):
+        for name in (
+            "q_zeta",
+            "q_theta",
+            "Fz_total",
+            "My_total",
+            "Fz_buoy",
+            "Fz_buoy_calc",
+            "wetted_volume",
+        ):
             self.assertTrue(np.all(np.isfinite([float(r[name]) for r in rows])), name)
 
     def test_static_equilibrium_stays_put(self) -> None:
@@ -99,6 +107,18 @@ class TestSimulate(unittest.TestCase):
         np.testing.assert_allclose(
             rec.qdd, np.linalg.solve(M, rec.Q_total), atol=1e-10, rtol=1e-10
         )
+
+    def test_heave_only_pitch_stays_zero(self) -> None:
+        cfg = make_box_config(amplitude=0.01, dt=0.002, t_end=0.006, enable_pitch=False)
+        case = make_case(**cfg.__dict__)
+        summary = simulate(case, keep_records=True)
+        self.assertTrue(summary.finite)
+        self.assertEqual(summary.max_abs_theta, 0.0)
+        for rec in summary.records:
+            self.assertEqual(float(rec.y[1]), 0.0)
+            self.assertEqual(float(rec.y[3]), 0.0)
+            self.assertEqual(float(rec.qdd[1]), 0.0)
+            self.assertEqual(float(rec.Q_total[1]), 0.0)
 
 
 class TestTimeHistoryOutput(unittest.TestCase):

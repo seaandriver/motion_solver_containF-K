@@ -26,7 +26,7 @@ from motion.plot import matplotlib_available, save_time_history
 from motion.stability import describe_stability, estimate_stiffness
 from motion.types import MotionError
 
-_APP_TITLE = "运动求解器（2 自由度：垂荡 ζ / 纵摇 θ）— 耦合 F-K 力求解器"
+_APP_TITLE = "运动求解器（垂荡 ζ / 纵摇 θ，可关闭纵摇只算垂荡）— 耦合 F-K 力求解器"
 
 
 def result_is_fresh(csv_path: str, started_at: float, tolerance_s: float = 1.5) -> bool:
@@ -102,6 +102,7 @@ class MotionApp(tk.Tk):
             self._vars[key] = tk.StringVar(value=value)
         self._vars["flip"] = tk.BooleanVar(value=False)
         self._vars["coupling"] = tk.BooleanVar(value=False)
+        self._vars["enable_pitch"] = tk.BooleanVar(value=True)
         self._vars["make_plot"] = tk.BooleanVar(value=True)
         self._vars["wave_info"] = tk.StringVar(value="")
         self._vars["mesh_info"] = tk.StringVar(value="（尚未读取网格）")
@@ -121,6 +122,7 @@ class MotionApp(tk.Tk):
         self._build_tab_coeff(notebook)
         self._build_tab_time(notebook)
         self._build_tab_fk(notebook)
+        self._toggle_pitch()
 
         bar = ttk.Frame(self)
         bar.grid(row=1, column=0, sticky="we", padx=8, pady=4)
@@ -201,13 +203,13 @@ class MotionApp(tk.Tk):
             row=0, column=0, sticky="w", pady=(0, 2)
         )
         self._entry(box, 1, 0, "A33 垂荡 [kg]", "A33")
-        self._entry(box, 1, 2, "A55 纵摇 [kg·m²]", "A55")
+        self.entry_A55 = self._entry(box, 1, 2, "A55 纵摇 [kg·m²]", "A55")
 
         ttk.Label(box, text="辐射阻尼 B", font=("", 10, "bold")).grid(
             row=3, column=0, sticky="w", pady=(10, 2)
         )
         self._entry(box, 4, 0, "B33 垂荡 [kg/s]", "B33")
-        self._entry(box, 4, 2, "B55 纵摇 [kg·m²/s]", "B55")
+        self.entry_B55 = self._entry(box, 4, 2, "B55 纵摇 [kg·m²/s]", "B55")
 
         ttk.Checkbutton(
             box, text="启用垂荡-纵摇耦合项（不对称/非圆柱物体才需要）",
@@ -240,10 +242,16 @@ class MotionApp(tk.Tk):
         self._entry(box, 0, 0, "时间步 dt [s]", "dt")
         self._entry(box, 0, 2, "计算总时长 t_end [s]", "t_end")
         self._entry(box, 1, 0, "初始垂荡 ζ0 [m]", "q0_zeta")
-        self._entry(box, 1, 2, "初始纵摇 θ0 [rad]", "q0_theta")
+        self.entry_q0_theta = self._entry(box, 1, 2, "初始纵摇 θ0 [rad]", "q0_theta")
         self._entry(box, 2, 0, "初始 ζ̇0 [m/s]", "qd0_zeta")
-        self._entry(box, 2, 2, "初始 θ̇0 [rad/s]", "qd0_theta")
+        self.entry_qd0_theta = self._entry(box, 2, 2, "初始 θ̇0 [rad/s]", "qd0_theta")
         self._entry(box, 3, 0, "进度刷新间隔 [s]", "progress_every")
+        ttk.Checkbutton(
+            box,
+            text="启用纵摇自由度 θ（关闭后只算垂荡 ζ，A55/B55/A35/B35 与 θ0/θ̇0 不参与计算）",
+            variable=self._vars["enable_pitch"],
+            command=self._toggle_pitch,
+        ).grid(row=4, column=0, columnspan=4, sticky="w", pady=(8, 0))
 
         box_out = ttk.LabelFrame(frame, text="输出", padding=8)
         box_out.grid(row=1, column=0, sticky="we", pady=(10, 0))
@@ -287,12 +295,31 @@ class MotionApp(tk.Tk):
         ).grid(row=1, column=0, sticky="we", pady=(10, 0))
 
     def _toggle_coupling(self) -> None:
-        state = "normal" if bool(self._vars["coupling"].get()) else "disabled"
+        enabled = bool(self._vars["enable_pitch"].get()) and bool(
+            self._vars["coupling"].get()
+        )
+        state = "normal" if enabled else "disabled"
         for entry in (self.entry_A35, self.entry_B35):
             entry.configure(state=state)
-        if state == "disabled":
+        if not enabled:
             self._vars["A35"].set("0")
             self._vars["B35"].set("0")
+
+    def _toggle_pitch(self) -> None:
+        enabled = bool(self._vars["enable_pitch"].get())
+        state = "normal" if enabled else "disabled"
+        for entry in (
+            self.entry_A55,
+            self.entry_B55,
+            self.entry_q0_theta,
+            self.entry_qd0_theta,
+        ):
+            entry.configure(state=state)
+        if not enabled:
+            self._vars["q0_theta"].set("0")
+            self._vars["qd0_theta"].set("0")
+            self._vars["coupling"].set(False)
+        self._toggle_coupling()
 
     def _update_wave_info(self) -> None:
         try:
@@ -425,7 +452,10 @@ class MotionApp(tk.Tk):
             except ValueError:
                 raise ValueError(f"{name} 必须是数值，当前为 {raw!r}")
 
-        coupling = bool(self._vars["coupling"].get())
+        enable_pitch = bool(self._vars["enable_pitch"].get())
+        coupling = bool(self._vars["coupling"].get()) and enable_pitch
+        a35 = opt_num("A35", "A35", 0.0) if coupling else 0.0
+        b35 = opt_num("B35", "B35", 0.0) if coupling else 0.0
         cfg = MotionConfig(
             obj_path=str(self._vars["obj_path"].get()).strip(),
             density=num("density", "物体密度"),
@@ -435,12 +465,12 @@ class MotionApp(tk.Tk):
             dt=num("dt", "时间步"),
             t_end=num("t_end", "计算总时长"),
             A=(
-                (num("A33", "A33"), opt_num("A35", "A35", 0.0) if coupling else 0.0),
-                (opt_num("A35", "A35", 0.0) if coupling else 0.0, num("A55", "A55")),
+                (num("A33", "A33"), a35),
+                (a35, num("A55", "A55") if enable_pitch else 0.0),
             ),
             B=(
-                (num("B33", "B33"), opt_num("B35", "B35", 0.0) if coupling else 0.0),
-                (opt_num("B35", "B35", 0.0) if coupling else 0.0, num("B55", "B55")),
+                (num("B33", "B33"), b35),
+                (b35, num("B55", "B55") if enable_pitch else 0.0),
             ),
             mesh_scale=num("mesh_scale", "网格单位→m"),
             axis=str(self._vars["axis"].get()),
@@ -451,10 +481,17 @@ class MotionApp(tk.Tk):
             rel_tol=opt_num("rel_tol", "rel_tol", 1e-4),
             max_level=int(opt_num("max_level", "max_level", 8)),
             gauss_order=int(opt_num("gauss_order", "gauss_order", 7)),
-            q0=(opt_num("q0_zeta", "初始垂荡", 0.0), opt_num("q0_theta", "初始纵摇", 0.0)),
-            qd0=(opt_num("qd0_zeta", "初始垂荡速度", 0.0), opt_num("qd0_theta", "初始纵摇角速度", 0.0)),
+            q0=(
+                opt_num("q0_zeta", "初始垂荡", 0.0),
+                opt_num("q0_theta", "初始纵摇", 0.0) if enable_pitch else 0.0,
+            ),
+            qd0=(
+                opt_num("qd0_zeta", "初始垂荡速度", 0.0),
+                opt_num("qd0_theta", "初始纵摇角速度", 0.0) if enable_pitch else 0.0,
+            ),
             csv_path=str(self._vars["csv_path"].get()).strip(),
             progress_every_s=opt_num("progress_every", "进度刷新间隔", 0.5),
+            enable_pitch=enable_pitch,
         )
         return cfg
 
@@ -491,9 +528,12 @@ class MotionApp(tk.Tk):
         for key, value in values.items():
             self._vars[key].set(value)
         self._vars["flip"].set(bool(cfg.flip))
-        coupled = abs(cfg.A35) > 0.0 or abs(cfg.B35) > 0.0
+        self._vars["enable_pitch"].set(bool(cfg.enable_pitch))
+        coupled = bool(cfg.enable_pitch) and (
+            abs(cfg.A35) > 0.0 or abs(cfg.B35) > 0.0
+        )
         self._vars["coupling"].set(coupled)
-        self._toggle_coupling()
+        self._toggle_pitch()
         self._update_wave_info()
 
     def _load_config_file(self) -> None:
@@ -587,7 +627,9 @@ class MotionApp(tk.Tk):
         try:
             est = estimate_stiffness(case)
             stability_text = describe_stability(est)
-            stable = est.heave_stable and est.pitch_stable
+            stable = est.heave_stable and (est.pitch_stable or not cfg.enable_pitch)
+            if not cfg.enable_pitch:
+                stability_text += "（当前关闭纵摇，只校核垂荡）"
         except MotionError:
             stability_text = "静稳性：诊断失败"
             stable = True
@@ -645,7 +687,12 @@ class MotionApp(tk.Tk):
 
         self.btn_start.configure(state="normal")
         total_s = per_call * (4 * n_steps + 1)
-        warn = "" if stable else " ⚠ 静不稳定（GM<0），θ/ζ 会持续增大！"
+        if stable:
+            warn = ""
+        elif not cfg.enable_pitch:
+            warn = " ⚠ 垂荡静不稳定，ζ 会持续增大！"
+        else:
+            warn = " ⚠ 静不稳定（GM<0），θ/ζ 会持续增大！"
         self.status.set(
             f"已在新命令行窗口开始计算：{n_steps} 步，单次 F-K ≈ {per_call * 1e3:.0f} ms，"
             f"预计总耗时 ≈ {total_s:.1f} s。{stability_text}{warn}"

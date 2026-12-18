@@ -130,6 +130,7 @@ class MotionCase:
     csv_path: str = ""
     title: str = ""
     source: str = ""              # OBJ 路径（日志/诊断用）
+    enable_pitch: bool = True     # False = 关闭纵摇自由度，只算垂荡（θ≡0）
 
     @property
     def mass(self) -> float:
@@ -168,7 +169,8 @@ class StepRecord:
     y: np.ndarray                 # [ζ, θ, ζ̇, θ̇]
     qdd: np.ndarray               # [ζ̈, θ̈]
     Q_fk: np.ndarray
-    Q_buoy: np.ndarray
+    Q_buoy: np.ndarray             # 瞬时浮力（仅显示）
+    Q_buoy_calc: np.ndarray        # 计算浮力（参与运动方程）
     Q_grav: np.ndarray
     Q_diff: np.ndarray
     res: Optional[FKResult] = None
@@ -184,8 +186,8 @@ class StepRecord:
 
     @property
     def Q_total(self) -> np.ndarray:
-        """Q_FK + Q_buoy + Q_grav + Q_diff。"""
-        return self.Q_fk + self.Q_buoy + self.Q_grav + self.Q_diff
+        """Q_FK + Q_buoy_calc + Q_grav + Q_diff。"""
+        return self.Q_fk + self.Q_buoy_calc + self.Q_grav + self.Q_diff
 
     @property
     def zeta(self) -> float:

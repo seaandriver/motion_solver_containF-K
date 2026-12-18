@@ -157,7 +157,7 @@ def _compute_internal(
     analytic_mask = cls["analytic"]
     band_mask = cls["band"]
 
-    sums = np.zeros((4, 3), dtype=np.float64)    # F_dyn, M_dyn, F_buoy, M_buoy（物体系）
+    sums = np.zeros((6, 3), dtype=np.float64)    # F_dyn, M_dyn, F_buoy, M_buoy, F_buoy_calc, M_buoy_calc（物体系）
     area_total = 0.0
     n_analytic = 0
     n_gauss = 0
@@ -174,11 +174,13 @@ def _compute_internal(
             model, int(p), ux, uz, rGB, th, k, amp, rho_g, Cc, qc, qh,
             ref_B, eps_geo, floor_F, floor_M,
         )
-        fd, md, fb, mb, a_wet = analytic_cell(ctx, ctx.uv)
+        fd, md, fb, mb, fbc, mbc, a_wet = analytic_cell(ctx, ctx.uv)
         sums[0] += fd
         sums[1] += md
         sums[2] += fb
         sums[3] += mb
+        sums[4] += fbc
+        sums[5] += mbc
         area_total += a_wet
         n_analytic += 1
 
@@ -192,6 +194,8 @@ def _compute_internal(
         sums[1] += res.M_dyn
         sums[2] += res.F_buoy
         sums[3] += res.M_buoy
+        sums[4] += res.F_buoy_calc
+        sums[5] += res.M_buoy_calc
         area_total += res.area
         n_analytic += res.n_analytic
         n_gauss += res.n_gauss
@@ -212,6 +216,8 @@ def _compute_internal(
     M_dyn = to_global(R, sums[1])
     F_buoy = to_global(R, sums[2])
     M_buoy = to_global(R, sums[3])
+    F_buoy_calc = to_global(R, sums[4])
+    M_buoy_calc = to_global(R, sums[5])
 
     n_wet = int(np.count_nonzero(cls["wet"]))
     n_dry = int(np.count_nonzero(cls["dry"]))
@@ -228,6 +234,8 @@ def _compute_internal(
         M_dyn=M_dyn,
         F_buoy=F_buoy,
         M_buoy=M_buoy,
+        F_buoy_calc=F_buoy_calc,
+        M_buoy_calc=M_buoy_calc,
         wetted_area=float(area_total),
         wetted_volume=wetted_volume(float(F_buoy[2]), flow.rho, flow.g),
         n_wet=n_wet,

@@ -29,6 +29,8 @@ CSV_COLUMNS: List[str] = [
     "My_dyn",
     "Fz_buoy",
     "My_buoy",
+    "Fz_buoy_calc",
+    "My_buoy_calc",
     "Fz_diff",
     "My_diff",
     "Fz_grav",
@@ -57,6 +59,8 @@ def record_row(rec: StepRecord) -> List[Any]:
         rec.Q_fk[1],
         rec.Q_buoy[0],
         rec.Q_buoy[1],
+        rec.Q_buoy_calc[0],
+        rec.Q_buoy_calc[1],
         rec.Q_diff[0],
         rec.Q_diff[1],
         rec.Q_grav[0],
@@ -102,6 +106,7 @@ def _make_record(
         qdd=np.array(f.qdd, dtype=np.float64, copy=True),
         Q_fk=np.array(f.Q_fk, dtype=np.float64, copy=True),
         Q_buoy=np.array(f.Q_buoy, dtype=np.float64, copy=True),
+        Q_buoy_calc=np.array(f.Q_buoy_calc, dtype=np.float64, copy=True),
         Q_grav=np.array(f.Q_grav, dtype=np.float64, copy=True),
         Q_diff=np.array(f.Q_diff, dtype=np.float64, copy=True),
         res=f.res,
@@ -142,13 +147,19 @@ def simulate(
             np.asarray(case.qd0, dtype=np.float64),
         ]
     )
+    if not case.enable_pitch:
+        y[1] = 0.0
+        y[3] = 0.0
     n_fk = 0
     f = rhs(0.0, y, case, lhs_inv)          # t=0 收尾求值，也是第 1 步的 k1
     n_fk += 1
     # t=0 静水残差（只反映吃水/密度是否匹配）
     still = case.model.buoyancy(build_pose(y[:2], case), case.flow, case.fk_options)
     summary.static_residual = np.array(
-        [still.F_buoy[2] - case.mass * case.g, still.M_buoy[1]]
+        [
+            still.F_buoy[2] - case.mass * case.g,
+            still.M_buoy[1] if case.enable_pitch else 0.0,
+        ]
     )
 
     fh = None

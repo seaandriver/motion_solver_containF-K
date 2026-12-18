@@ -87,7 +87,11 @@ class FKModel:
         flow: FlowField,
         options: Optional[FKOptions] = None,
     ) -> FKResult:
-        """计算该时刻的 F-K 动压力与静水浮力（全局系，绕参考点）。"""
+        """计算该时刻的动压力、瞬时浮力与计算浮力（全局系，绕参考点）。
+
+        F_buoy/M_buoy 为瞬时浮力 ρg(η−Z)（仅显示）；F_buoy_calc/M_buoy_calc
+        为计算浮力 −ρgZ（参与运动方程）。
+        """
         return _compute(self._body, pose, t, flow, options)
 
     def buoyancy(

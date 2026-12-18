@@ -46,6 +46,7 @@ class CaseInfo:
     z_max_global: float
     n_panels: int
     fk_options: Any
+    enable_pitch: bool = True
 
 
 def load_case(cfg: MotionConfig) -> MotionCase:
@@ -86,6 +87,7 @@ def load_case(cfg: MotionConfig) -> MotionCase:
         csv_path=cfg.csv_path,
         title=os.path.basename(cfg.obj_path),
         source=cfg.obj_path,
+        enable_pitch=bool(cfg.enable_pitch),
     )
 
 
@@ -111,6 +113,7 @@ def case_info(case: MotionCase, axis: str = "z", flip: bool = False) -> CaseInfo
         z_max_global=z_max + float(case.r_G0[2]),
         n_panels=int(case.model.panels.count),
         fk_options=case.fk_options,
+        enable_pitch=bool(case.enable_pitch),
     )
 
 
@@ -146,6 +149,11 @@ def describe_case(
         f"流体         : ρ={flow.rho:g} kg/m³，g={flow.g:g} m/s²",
         f"波浪         : a={flow.amplitude:g} m，λ={flow.wavelength:g} m，ε={flow.phase:g} rad，"
         f"k={flow.k:.6g} 1/m，ω={flow.omega:.6g} rad/s，T={flow.period:.6g} s",
+        (
+            "自由度       : 垂荡 + 纵摇（2 DOF）"
+            if case.enable_pitch
+            else "自由度       : 仅垂荡（纵摇关闭；A55/B55/A35/B35 与 θ0/θ̇0 不参与计算）"
+        ),
         f"常系数 A     : A33={case.hydro.A[0, 0]:.6g} kg，A55={case.hydro.A[1, 1]:.6g} kg·m²，"
         f"A35={case.hydro.A[0, 1]:.6g}",
         f"常系数 B     : B33={case.hydro.B[0, 0]:.6g} kg/s，B55={case.hydro.B[1, 1]:.6g} kg·m²/s，"

@@ -175,8 +175,10 @@ class FKResult:
 
     F_dyn: np.ndarray = None      # type: ignore[assignment]
     M_dyn: np.ndarray = None      # type: ignore[assignment]
-    F_buoy: np.ndarray = None     # type: ignore[assignment]
-    M_buoy: np.ndarray = None     # type: ignore[assignment]
+    F_buoy: np.ndarray = None     # type: ignore[assignment]  # 瞬时浮力（ρg(η−Z)，仅显示/诊断）
+    M_buoy: np.ndarray = None     # type: ignore[assignment]  # 瞬时浮力矩
+    F_buoy_calc: np.ndarray = None   # type: ignore[assignment]  # 计算浮力（−ρgZ，参与运动方程）
+    M_buoy_calc: np.ndarray = None   # type: ignore[assignment]  # 计算浮力矩
     wetted_area: float = 0.0      # 湿面积 [m^2]（裁剪后叶子面积之和）
     wetted_volume: float = 0.0    # 瞬时排水体积 [m^3] = F_buoy,z/(ρg)
     n_wet: int = 0                # 根面元：全湿计数
@@ -201,6 +203,10 @@ class FKResult:
             self.F_buoy = _zeros3()
         if self.M_buoy is None:
             self.M_buoy = _zeros3()
+        if self.F_buoy_calc is None:
+            self.F_buoy_calc = _zeros3()
+        if self.M_buoy_calc is None:
+            self.M_buoy_calc = _zeros3()
 
     @property
     def ok(self) -> bool:

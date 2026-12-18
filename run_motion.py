@@ -87,7 +87,7 @@ def _pause(enabled: bool) -> None:
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="run_motion",
-        description="运动求解器（2 自由度：垂荡 ζ、纵摇 θ），耦合 F-K 力求解器",
+        description="运动求解器（默认 2 自由度：垂荡 ζ、纵摇 θ；--no-pitch 只算垂荡），耦合 F-K 力求解器",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     p.add_argument("--gui", action="store_true", help="打开图形界面（无参数时默认打开）")
@@ -131,6 +131,7 @@ def _build_parser() -> argparse.ArgumentParser:
     t.add_argument("--qd0", type=float, nargs=2, metavar=("ZDOT0", "TDOT0"), default=[0.0, 0.0],
                    help="初始垂荡速度 [m/s] 与纵摇角速度 [rad/s]")
     t.add_argument("--csv", default="", help="输出 CSV 路径（空=<程序目录>/results/motion_result.csv）")
+    t.add_argument("--no-pitch", action="store_true", help="关闭纵摇自由度，只计算垂荡（1 DOF）")
     t.add_argument("--progress-every", type=float, default=0.5, help="进度刷新间隔 [s]")
     t.add_argument("--pause", action="store_true", help="结束后等待回车（手动命令行用）")
     t.add_argument("--quiet", action="store_true", help="不打印实时进度")
@@ -171,6 +172,7 @@ def _config_from_args(args: argparse.Namespace) -> MotionConfig:
         qd0=(args.qd0[0], args.qd0[1]),
         csv_path=csv_path,
         progress_every_s=args.progress_every,
+        enable_pitch=not bool(args.no_pitch),
     )
 
 
@@ -264,6 +266,8 @@ def _main(args: argparse.Namespace, argv: Sequence[str]) -> int:
 
     try:
         cfg = load_config(args.config) if args.config else _config_from_args(args)
+        if getattr(args, "no_pitch", False):
+            cfg = cfg.with_changes(enable_pitch=False)
         cfg.validated()
     except MotionError as exc:
         _log_error(f"配置错误：{exc}")

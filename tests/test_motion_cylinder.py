@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 
 import numpy as np
@@ -17,6 +18,7 @@ from motion.dynamics import fk_forces
 from motion.placement import build_pose
 from motion.types import HydroCoeffs, MotionCase
 from tests.motion_helpers import (
+    bessel_j1,
     get_model,
     reference_fz_full_submerged_cylinder,
     write_cylinder,
@@ -92,6 +94,30 @@ class TestCylinderFkConsistency(unittest.TestCase):
             errors.append(abs((Q_fk[0] - reference) / reference))
         self.assertGreater(errors[0], errors[1])
         self.assertLess(errors[1], 2.0e-3)
+
+    def test_surface_piercing_buoyancy_calc_and_instant(self) -> None:
+        flow = FlowField(rho=RHO, g=G, amplitude=0.02, wavelength=1.0, phase=0.0)
+        case = _case(flow, 0.0)              # 形心在平均水面 → 半浸圆柱
+        pose = build_pose([0.0, 0.0], case)
+        Q_fk, Q_buoy, res = fk_forces(case, pose, 0.0)
+
+        mg = case.mass * G
+        k = flow.k
+        factor = 2.0 * bessel_j1(k * RADIUS) / (k * RADIUS)
+        c_a = RHO * G * math.pi * RADIUS * RADIUS * flow.amplitude * factor
+        depth = 0.5 * HEIGHT
+
+        # 计算浮力：−ρgZ 积分，q=0 时为静水浮力 mg
+        self.assertAlmostEqual(float(res.F_buoy_calc[2]) / mg, 1.0, places=9)
+        # 瞬时浮力额外包含水线面波面项 ρgη
+        self.assertAlmostEqual(float(res.F_buoy[2]) - mg, c_a, delta=2.0e-3)
+        self.assertAlmostEqual(float(Q_buoy[0]) - mg, c_a, delta=2.0e-3)
+        # 动压力：底面 p_dyn 积分（含深度衰减与 Bessel 因子）
+        expected_dyn = c_a * math.exp(-k * depth)
+        self.assertAlmostEqual(float(Q_fk[0]), expected_dyn, delta=5.0e-3)
+        # 参与运动方程的总波致垂荡力不再含 ρgη 双计项
+        total_wave = float(Q_fk[0] + res.F_buoy_calc[2] - mg)
+        self.assertAlmostEqual(total_wave, expected_dyn, delta=5.0e-3)
 
 
 class TestCylinderHydrostatics(unittest.TestCase):

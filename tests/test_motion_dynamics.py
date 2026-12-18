@@ -98,6 +98,23 @@ class TestMassMatrix(unittest.TestCase):
         case = make_case(obj_path=path, axis="x", draft=0.06)
         self.assertAlmostEqual(case.inertia_yy, float(case.model.inertia[1, 1]), places=12)
 
+    def test_heave_only_matrices_and_lhs(self) -> None:
+        case = make_case(
+            enable_pitch=False, A33=1.5, A55=0.05, A35=0.2, B33=0.4, B55=0.002, B35=0.03
+        )
+        self.assertEqual(mass_matrix(case).shape, (1, 1))
+        self.assertAlmostEqual(mass_matrix(case)[0, 0], case.mass, places=15)
+        np.testing.assert_allclose(system_matrix(case), [[case.mass + 1.5]])
+        inv = build_lhs_inv(case)
+        self.assertEqual(inv.shape, (1, 1))
+        self.assertAlmostEqual(inv[0, 0], 1.0 / (case.mass + 1.5), places=12)
+
+    def test_heave_only_negative_mass_rejected(self) -> None:
+        base = make_case()
+        case = make_case(enable_pitch=False, A33=-base.mass)
+        with self.assertRaises(MotionError):
+            build_lhs_inv(case)
+
 
 class TestFkForces(unittest.TestCase):
 
@@ -112,6 +129,7 @@ class TestFkForces(unittest.TestCase):
         self.assertEqual(Q_fk[1], direct.M_dyn[1])
         self.assertEqual(Q_buoy[0], direct.F_buoy[2])
         self.assertEqual(Q_buoy[1], direct.M_buoy[1])
+        self.assertNotEqual(float(direct.F_buoy_calc[2]), float(direct.F_buoy[2]))
         self.assertEqual(res.status, Status.OK)
 
     def test_repeatable(self) -> None:
@@ -123,6 +141,8 @@ class TestFkForces(unittest.TestCase):
         np.testing.assert_array_equal(r1.M_dyn, r2.M_dyn)
         np.testing.assert_array_equal(r1.F_buoy, r2.F_buoy)
         np.testing.assert_array_equal(r1.M_buoy, r2.M_buoy)
+        np.testing.assert_array_equal(r1.F_buoy_calc, r2.F_buoy_calc)
+        np.testing.assert_array_equal(r1.M_buoy_calc, r2.M_buoy_calc)
 
 
 class TestRhs(unittest.TestCase):
@@ -147,8 +167,9 @@ class TestRhs(unittest.TestCase):
         np.testing.assert_allclose(out.a_w, a_w, atol=0.0)
         np.testing.assert_allclose(out.Q_diff, case.hydro.A @ a_w + case.hydro.B @ v_w, atol=0.0)
 
-        total = out.Q_fk + out.Q_buoy + out.Q_grav + out.Q_diff - case.hydro.B @ y[2:]
+        total = out.Q_fk + out.Q_buoy_calc + out.Q_grav + out.Q_diff - case.hydro.B @ y[2:]
         np.testing.assert_allclose(out.qdd, lhs_inv @ total, atol=0.0)
+        self.assertNotEqual(float(out.Q_buoy_calc[0]), float(out.Q_buoy[0]))
         np.testing.assert_allclose(out.ydot[:2], y[2:], atol=0.0)
         np.testing.assert_allclose(out.ydot[2:], out.qdd, atol=0.0)
 
@@ -157,6 +178,39 @@ class TestRhs(unittest.TestCase):
         case = make_case(A=((-base.mass, 0.0), (0.0, -base.inertia_yy)))
         with self.assertRaises(MotionError):
             build_lhs_inv(case)
+
+    def test_heave_only_rhs_locks_pitch(self) -> None:
+        case = make_case(
+            enable_pitch=False, A33=1.0, B33=0.5, A55=0.1, B55=0.01, A35=0.2, B35=0.03
+        )
+        lhs_inv = build_lhs_inv(case)
+        # 即使传入非零 θ/θ̇，也应被锁定为 0
+        y = np.array([0.004, 0.7, 0.02, -0.5])
+        t = 0.13
+        out = rhs(t, y, case, lhs_inv)
+
+        self.assertEqual(float(out.ydot[1]), 0.0)
+        self.assertEqual(float(out.ydot[3]), 0.0)
+        self.assertEqual(float(out.qdd[1]), 0.0)
+        self.assertEqual(float(out.Q_fk[1]), 0.0)
+        self.assertEqual(float(out.Q_buoy[1]), 0.0)
+        self.assertEqual(float(out.Q_buoy_calc[1]), 0.0)
+        self.assertEqual(float(out.Q_diff[1]), 0.0)
+
+        pose = build_pose([y[0], 0.0], case)
+        Q_fk, _, res = fk_forces(case, pose, t)
+        a_w = wave_generalized_acceleration(case.flow, t, pose.r)
+        v_w = wave_generalized_velocity(case.flow, t, pose.r)
+        qdiff = 1.0 * a_w[0] + 0.5 * v_w[0]
+        total = (
+            float(Q_fk[0])
+            + float(res.F_buoy_calc[2])
+            - case.mass * case.g
+            + qdiff
+            - 0.5 * y[2]
+        )
+        self.assertAlmostEqual(float(out.qdd[0]), total / (case.mass + 1.0), places=12)
+        self.assertAlmostEqual(float(lhs_inv[0, 0] * total), float(out.qdd[0]), places=12)
 
 
 if __name__ == "__main__":

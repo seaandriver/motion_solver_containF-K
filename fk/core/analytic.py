@@ -184,7 +184,7 @@ def panel_buoy(
     weta: float,
     arms: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]] = None,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """静水浮力单面元解析积分（p_h = ρg(η-Z)）。"""
+    """浮力单面元解析积分：w0/wxi/weta 非零时为瞬时浮力 p_h=ρg(η-Z)；全 0 时为计算浮力 p=-ρgZ。"""
     A, Sx, Sy, Sxx, Sxy, Syy = mom
 
     P = rho_g * (w0 - Zc * A - uz_e1 * Sx - uz_e2 * Sy)

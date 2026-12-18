@@ -28,6 +28,8 @@ NUMERIC_COLUMNS: Tuple[str, ...] = (
     "My_dyn",
     "Fz_buoy",
     "My_buoy",
+    "Fz_buoy_calc",
+    "My_buoy_calc",
     "Fz_diff",
     "My_diff",
     "Fz_grav",

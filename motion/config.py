@@ -81,7 +81,10 @@ def _mat2(value: Any, where: str) -> Tuple[Tuple[float, float], Tuple[float, flo
 
 @dataclass(frozen=True)
 class MotionConfig:
-    """运动求解器配置；A/B 为 [heave, pitch] 顺序的 2×2 对称矩阵。"""
+    """运动求解器配置；A/B 为 [heave, pitch] 顺序的 2×2 对称矩阵。
+
+    ``enable_pitch=False`` 时关闭纵摇自由度（只算垂荡 1 DOF，仅使用 A33/B33）。
+    """
 
     obj_path: str
     density: float
@@ -105,6 +108,7 @@ class MotionConfig:
     qd0: Tuple[float, float] = (0.0, 0.0)
     csv_path: str = ""
     progress_every_s: float = 0.5
+    enable_pitch: bool = True      # False = 关闭纵摇自由度，只算垂荡
 
     @property
     def flow(self) -> FlowField:
@@ -211,6 +215,9 @@ class MotionConfig:
             return f"计算总时长必须 > 0，收到 {self.t_end}"
         if self.dt > self.t_end:
             return f"时间步 dt={self.dt} 大于总时长 {self.t_end}"
+        if not bool(self.enable_pitch):
+            if abs(float(self.q0[1])) > 0.0 or abs(float(self.qd0[1])) > 0.0:
+                return "关闭纵摇自由度时，初始纵摇 θ0 与初始纵摇角速度 θ̇0 必须为 0"
         if not (self.progress_every_s > 0.0):
             return f"进度刷新间隔必须 > 0，收到 {self.progress_every_s}"
         for name, mat in (("coeff.A", self.A), ("coeff.B", self.B)):
@@ -252,6 +259,7 @@ class MotionConfig:
                 "wavelength": self.wavelength,
                 "phase": self.phase,
             },
+            "dofs": {"heave": True, "pitch": bool(self.enable_pitch)},
             "coeff": {
                 "A33": self.A33,
                 "A55": self.A55,
@@ -306,6 +314,9 @@ class MotionConfig:
         wave = raw.get("wave", {})
         if not isinstance(wave, dict):
             raise MotionError(Status.E_CONFIG, "配置字段 wave 必须是对象")
+        dofs = raw.get("dofs", {})
+        if not isinstance(dofs, dict):
+            raise MotionError(Status.E_CONFIG, "配置字段 dofs 必须是对象")
 
         # rho/g 也兼容写在 wave 段
         rho = _num(fluid, "rho", "fluid") if "rho" in fluid else _num(wave, "rho", "wave")
@@ -368,6 +379,7 @@ class MotionConfig:
             qd0=_pair(init.get("qd"), "init.qd", (0.0, 0.0)),
             csv_path=str(out.get("csv", "")),
             progress_every_s=_num(progress, "every_s", "progress", 0.5),
+            enable_pitch=bool(dofs.get("pitch", True)),
         )
 
     @classmethod

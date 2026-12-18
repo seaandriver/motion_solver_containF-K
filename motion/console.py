@@ -69,16 +69,32 @@ class ConsoleReporter:
         if self.title:
             set_console_title("运动求解器 - 计算进行中")
         self.say("=" * 96)
-        self.say("运动求解器（2 自由度：垂荡 ζ / 纵摇 θ）— 耦合 F-K 力求解器")
+        dof_text = (
+            "2 自由度：垂荡 ζ / 纵摇 θ"
+            if case.enable_pitch
+            else "1 自由度：仅垂荡 ζ（纵摇关闭）"
+        )
+        self.say(f"运动求解器（{dof_text}）— 耦合 F-K 力求解器")
         self.say("-" * 96)
         for line in describe_case(case, axis=axis, flip=flip, per_call_s=per_call_s).splitlines():
             self.say(line)
         if stability is not None:
             self.say(describe_stability(stability))
-            if not (stability.heave_stable and stability.pitch_stable):
+            stable = stability.heave_stable and (
+                stability.pitch_stable or not case.enable_pitch
+            )
+            if not stable:
+                if not case.enable_pitch:
+                    text = "ζ 会随时间持续增大（垂荡静不稳定）"
+                elif not stability.heave_stable and not stability.pitch_stable:
+                    text = "θ 与 ζ 会随时间持续增大"
+                elif not stability.heave_stable:
+                    text = "ζ 会随时间持续增大（垂荡静不稳定）"
+                else:
+                    text = "θ 会随时间持续增大（纵摇静不稳定，GM<0）"
                 self.say(
-                    "               ⚠ 初始位姿静不稳定：θ（或 ζ）会随时间持续增大，"
-                    "这是几何/配重问题（GM<0），不是数值发散；"
+                    f"               ⚠ 初始位姿静不稳定：{text}，"
+                    "这是几何/配重问题，不是数值发散；"
                     "请调整吃水/密度或改用带压载的几何。"
                 )
         self.say("-" * 96)
@@ -100,7 +116,12 @@ class ConsoleReporter:
             return
         pose = build_pose(rec.q, case)
         still = case.model.buoyancy(pose, case.flow, case.fk_options)
-        stat = np.array([still.F_buoy[2] - case.mass * case.g, still.M_buoy[1]])
+        stat = np.array(
+            [
+                still.F_buoy[2] - case.mass * case.g,
+                still.M_buoy[1] if case.enable_pitch else 0.0,
+            ]
+        )
         mass_g = abs(case.mass * case.g) or 1.0
         self.say(
             "静水核对 t=0 : F_buoy,z − m·g = "
@@ -108,9 +129,10 @@ class ConsoleReporter:
             f"M_buoy,y = {stat[1]:+.6e} N·m"
         )
         self.say(
-            "               当前（含波浪）t=0："
+            "               当前 t=0："
             f"Q_dyn = [{rec.Q_fk[0]:+.4e} N, {rec.Q_fk[1]:+.4e} N·m]，"
-            f"Q_buoy = [{rec.Q_buoy[0]:+.4e} N, {rec.Q_buoy[1]:+.4e} N·m]"
+            f"瞬时浮力 Q_buoy = [{rec.Q_buoy[0]:+.4e} N, {rec.Q_buoy[1]:+.4e} N·m]（仅显示），"
+            f"计算浮力 Q_buoy_calc = [{rec.Q_buoy_calc[0]:+.4e} N, {rec.Q_buoy_calc[1]:+.4e} N·m]"
         )
         if abs(stat[0]) / mass_g > 1e-3:
             self.say(

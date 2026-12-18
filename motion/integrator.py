@@ -31,5 +31,4 @@ def rk4_step(
     k4 = rhs(t + dt, vec + dt * k3, case, lhs_inv).ydot
     return vec + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
-
 __all__ = ["rk4_step"]

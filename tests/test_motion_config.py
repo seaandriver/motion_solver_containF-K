@@ -82,6 +82,21 @@ class TestConfig(unittest.TestCase):
         self.assertAlmostEqual(cfg.omega, float(np.sqrt(9.81 * k)), places=12)
         self.assertAlmostEqual(cfg.period, 2.0 * np.pi / cfg.omega, places=12)
 
+    def test_pitch_disabled_json_round_trip(self) -> None:
+        cfg = make_config(enable_pitch=False)
+        path = os.path.join(os.path.dirname(default_cylinder_path()), "cfg_nopitch.json")
+        save_config(cfg, path)
+        back = load_config(path)
+        self.assertFalse(back.enable_pitch)
+        with open(path, "r", encoding="utf-8") as fh:
+            raw = json.load(fh)
+        self.assertFalse(raw["dofs"]["pitch"])
+
+    def test_pitch_disabled_rejects_theta_initial(self) -> None:
+        cfg = make_config(enable_pitch=False)
+        self.assertIn("纵摇", cfg.with_changes(q0=(0.0, 0.01)).check() or "")
+        self.assertIn("纵摇", cfg.with_changes(qd0=(0.0, 0.01)).check() or "")
+
 
 if __name__ == "__main__":
     unittest.main()

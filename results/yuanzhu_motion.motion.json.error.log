@@ -1,5 +1,7 @@
-[2026-11-27 15:44:38] 启动
+[2026-12-17 19:23:01] 启动
   python = D:\Program Files\Python315\python.exe
   cwd    = D:\kechengshejigoutong\运动求解器
   argv   = ['D:\\kechengshejigoutong\\运动求解器\\run_motion.py', '--config', 'D:\\kechengshejigoutong\\运动求解器\\results\\yuanzhu_motion.motion.json', '--error-log', 'D:\\kechengshejigoutong\\运动求解器\\results\\yuanzhu_motion.motion.json.error.log']
-[2026-11-27 15:44:43] 配置：obj=D:/kechengshejigoutong/yuanzhu，csv=D:\kechengshejigoutong\运动求解器\results\yuanzhu_motion.csv，dt=0.00138，t_end=20，14493 步
+[2026-12-17 19:23:08] 配置：obj=D:/kechengshejigoutong/yuanzhu，csv=D:\kechengshejigoutong\运动求解器\results\yuanzhu_motion.csv，dt=0.0068，t_end=15，2206 步
+[2026-12-17 23:41:40] 正常结束：2206/2206 步，CSV=D:\kechengshejigoutong\运动求解器\results\yuanzhu_motion.csv
+[2026-12-17 23:41:40] 进程退出

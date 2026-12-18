@@ -116,8 +116,8 @@ def analytic_cell(
     ctx: PanelContext,
     uv: np.ndarray,
     moments: Optional[Tuple[float, float, float, float, float, float]] = None,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
-    """深浸全湿单元的解析积分。"""
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
+    """深浸全湿单元的解析积分（瞬时浮力与计算浮力一起算）。"""
     mom = moments if moments is not None else poly_moments(uv)
     r_panel = float(np.sqrt(max(mom[0], 1e-300)))
 
@@ -152,14 +152,33 @@ def analytic_cell(
         arms=ctx.arms,
     )
 
-    return F_dyn, M_dyn, F_buoy, M_buoy, float(mom[0])
+    if ctx.amp > 0.0:
+        F_buoy_calc, M_buoy_calc = panel_buoy(
+            ctx.n,
+            ctx.e1,
+            ctx.e2,
+            ctx.cref,
+            mom,
+            frame_origin_z(ctx),
+            ctx.uz_e1,
+            ctx.uz_e2,
+            ctx.rho_g,
+            0.0,
+            0.0,
+            0.0,
+            arms=ctx.arms,
+        )
+    else:
+        F_buoy_calc, M_buoy_calc = F_buoy, M_buoy
+
+    return F_dyn, M_dyn, F_buoy, M_buoy, F_buoy_calc, M_buoy_calc, float(mom[0])
 
 
 def numeric_leaf(
     ctx: PanelContext,
     uv: np.ndarray,
     order: int,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
     """窄带数值叶子：线性化自由面裁剪 + 三角形 Gauss 积分。
 
     线性化只用于裁剪，压力仍用精确 η 与 Z 计算。
@@ -184,13 +203,15 @@ def numeric_leaf(
     else:
         clipped = clip_polygon(p, g)
         if clipped is None:
-            return zero.copy(), zero.copy(), zero.copy(), zero.copy(), 0.0
+            return (zero.copy(), zero.copy(), zero.copy(), zero.copy(),
+                    zero.copy(), zero.copy(), 0.0)
         poly = clipped
 
     bary, gw = gauss_triangle(order)
     tris = fan_triangles(poly)
     if not tris:
-        return zero.copy(), zero.copy(), zero.copy(), zero.copy(), 0.0
+        return (zero.copy(), zero.copy(), zero.copy(), zero.copy(),
+                zero.copy(), zero.copy(), 0.0)
 
     tri_arr = np.asarray(tris, dtype=np.float64)            # (M,3,2)
     e1v = tri_arr[:, 1] - tri_arr[:, 0]
@@ -198,7 +219,8 @@ def numeric_leaf(
     areas = 0.5 * np.abs(e1v[:, 0] * e2v[:, 1] - e1v[:, 1] * e2v[:, 0])
     keep = areas > 0.0
     if not np.any(keep):
-        return zero.copy(), zero.copy(), zero.copy(), zero.copy(), 0.0
+        return (zero.copy(), zero.copy(), zero.copy(), zero.copy(),
+                zero.copy(), zero.copy(), 0.0)
     tri_arr = tri_arr[keep]
     areas = areas[keep]
 
@@ -217,6 +239,7 @@ def numeric_leaf(
     else:
         p_dyn = np.zeros_like(Zg)
     p_h = ctx.rho_g * (ctx.amp * cos_t - Zg)
+    p_h_calc = -ctx.rho_g * Zg
 
     P_dyn = float(np.sum(w * p_dyn))
     Pxi_dyn = float(np.sum(w * p_dyn * xi))
@@ -226,13 +249,20 @@ def numeric_leaf(
     Pxi_h = float(np.sum(w * p_h * xi))
     Peta_h = float(np.sum(w * p_h * eta))
 
+    P_h_calc = float(np.sum(w * p_h_calc))
+    Pxi_h_calc = float(np.sum(w * p_h_calc * xi))
+    Peta_h_calc = float(np.sum(w * p_h_calc * eta))
+
     area = float(np.sum(w))
 
     F_dyn, M_dyn = force_moment_cached(
         ctx.n, ctx.arms, P_dyn, Pxi_dyn, Peta_dyn
     )
     F_buoy, M_buoy = force_moment_cached(ctx.n, ctx.arms, P_h, Pxi_h, Peta_h)
-    return F_dyn, M_dyn, F_buoy, M_buoy, area
+    F_buoy_calc, M_buoy_calc = force_moment_cached(
+        ctx.n, ctx.arms, P_h_calc, Pxi_h_calc, Peta_h_calc
+    )
+    return F_dyn, M_dyn, F_buoy, M_buoy, F_buoy_calc, M_buoy_calc, area
 
 
 def relative_change(
@@ -241,9 +271,16 @@ def relative_change(
     floor_F: float,
     floor_M: float,
 ) -> float:
-    """两组 4 个矢量的最大相对变化；分母带 floor 防止除零放大。"""
+    """两组 6 个矢量的最大相对变化；分母带 floor 防止除零放大。"""
     worst = 0.0
-    for k, floor in ((0, floor_F), (1, floor_M), (2, floor_F), (3, floor_M)):
+    for k, floor in (
+        (0, floor_F),
+        (1, floor_M),
+        (2, floor_F),
+        (3, floor_M),
+        (4, floor_F),
+        (5, floor_M),
+    ):
         a = float(np.linalg.norm(new[k]))
         b = float(np.linalg.norm(old[k]))
         d = float(np.linalg.norm(new[k] - old[k]))
@@ -259,6 +296,8 @@ class BandResult:
     M_dyn: np.ndarray
     F_buoy: np.ndarray
     M_buoy: np.ndarray
+    F_buoy_calc: np.ndarray
+    M_buoy_calc: np.ndarray
     area: float = 0.0
     n_analytic: int = 0
     n_gauss: int = 0
@@ -277,7 +316,7 @@ def integrate_band(
     cells: List[np.ndarray] = [np.asarray(ctx.uv, dtype=np.float64)]
 
     # 深浸贡献只累加一次
-    deep = np.zeros((4, 3), dtype=np.float64)
+    deep = np.zeros((6, 3), dtype=np.float64)
     deep_area = 0.0
     deep_leaves: List[Dict[str, object]] = []
     n_analytic_total = 0
@@ -318,18 +357,22 @@ def integrate_band(
                 continue
 
             if cls == ANALYTIC:
-                fd, md, fb, mb, a_wet = analytic_cell(ctx, uv)
+                fd, md, fb, mb, fbc, mbc, a_wet = analytic_cell(ctx, uv)
                 # 深浸后不再细分，避免后续层重复计
                 deep[0] += fd
                 deep[1] += md
                 deep[2] += fb
                 deep[3] += mb
+                deep[4] += fbc
+                deep[5] += mbc
                 deep_area += a_wet
                 n_analytic_total += 1
                 if want_leaves:
                     deep_leaves.append({"kind": "analytic", "uv": uv})
             else:
-                fd, md, fb, mb, a_wet = numeric_leaf(ctx, uv, opt.gauss_order)
+                fd, md, fb, mb, fbc, mbc, a_wet = numeric_leaf(
+                    ctx, uv, opt.gauss_order
+                )
                 n_gauss += 1
                 if want_leaves:
                     leaves_cur.append({"kind": "gauss", "uv": uv})
@@ -338,6 +381,8 @@ def integrate_band(
             total[1] += md
             total[2] += fb
             total[3] += mb
+            total[4] += fbc
+            total[5] += mbc
             area += a_wet
 
         if level >= 1 and prev is not None:
@@ -366,6 +411,8 @@ def integrate_band(
         M_dyn=total[1].copy(),
         F_buoy=total[2].copy(),
         M_buoy=total[3].copy(),
+        F_buoy_calc=total[4].copy(),
+        M_buoy_calc=total[5].copy(),
         area=area,
         n_analytic=n_analytic_total,
         n_gauss=n_gauss,
